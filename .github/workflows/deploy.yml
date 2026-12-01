@@ -20,13 +20,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Lint Dockerfiles with Hadolint
-        uses: hadolint/hadolint-action@v3.1.0
-        with:
-          dockerfile: |
-            frontend/Dockerfile
-            catalog-service/Dockerfile
-            inventory-service/Dockerfile
-            order-service/Dockerfile
+        run: |
+          for df in frontend/Dockerfile catalog-service/Dockerfile inventory-service/Dockerfile order-service/Dockerfile; do
+            echo "==> Linting $df"
+            docker run --rm -i hadolint/hadolint < "$df"
+          done
 
       - name: Set short SHA tag
         id: meta
