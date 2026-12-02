@@ -1,0 +1,152 @@
+{{- $services := list
+  (dict "name" "catalog" "port" 3000 "uid" 1000 "gid" 1000 "img" .Values.images.catalog "res" .Values.resources.catalog "java" false)
+  (dict "name" "inventory" "port" 8081 "uid" 10001 "gid" 10001 "img" .Values.images.inventory "res" .Values.resources.inventory "java" false)
+  (dict "name" "orders" "port" 8082 "uid" 10001 "gid" 10001 "img" .Values.images.orders "res" .Values.resources.orders "java" true)
+-}}
+{{- range $svc := $services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: {{ $svc.name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ $svc.name }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: {{ $svc.port }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $svc.name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ $svc.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $svc.name }}
+    spec:
+      {{- if $.Values.imagePullSecret.enabled }}
+      imagePullSecrets:
+        - name: {{ $.Values.imagePullSecret.name }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ $svc.uid }}
+        runAsGroup: {{ $svc.gid }}
+      initContainers:
+        - name: wait-for-postgres
+          image: "{{ $.Values.images.busybox.repository }}:{{ $.Values.images.busybox.tag }}"
+          command: ["sh", "-c", "until nc -z postgres 5432; do echo waiting for postgres; sleep 2; done"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: {{ $svc.uid }}
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+      containers:
+        - name: {{ $svc.name }}
+          image: "{{ $.Values.registry }}/{{ $svc.img.repository }}:{{ $svc.img.tag }}"
+          ports:
+            - containerPort: {{ $svc.port }}
+          envFrom:
+            - configMapRef:
+                name: shoplite-config
+          env:
+            {{- if $svc.java }}
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75.0"
+            {{- end }}
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: shoplite-db, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: shoplite-db, key: DB_PASSWORD } }
+          {{- if $svc.java }}
+          startupProbe:
+            httpGet: { path: /health, port: {{ $svc.port }} }
+            failureThreshold: 18
+            periodSeconds: 5
+          {{- end }}
+          readinessProbe:
+            httpGet: { path: /health, port: {{ $svc.port }} }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: {{ $svc.port }} }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            {{- toYaml $svc.res | nindent 12 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      {{- if .Values.imagePullSecret.enabled }}
+      imagePullSecrets:
+        - name: {{ .Values.imagePullSecret.name }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+      containers:
+        - name: frontend
+          image: "{{ .Values.registry }}/{{ .Values.images.frontend.repository }}:{{ .Values.images.frontend.tag }}"
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: shoplite-config
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+              httpHeaders: [{ name: Host, value: localhost }]
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8080
+              httpHeaders: [{ name: Host, value: localhost }]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources.frontend | nindent 12 }}

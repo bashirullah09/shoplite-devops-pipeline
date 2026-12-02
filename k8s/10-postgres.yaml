@@ -27,12 +27,14 @@ data:
     INSERT INTO products (name, price) VALUES
         ('Keyboard', 4500.00),
         ('Mouse', 1800.00),
-        ('Monitor', 32000.00);
+        ('Monitor', 32000.00)
+    ON CONFLICT DO NOTHING;
 
     INSERT INTO stock (product_id, quantity) VALUES
         (1, 20),
         (2, 50),
-        (3, 5);
+        (3, 5)
+    ON CONFLICT DO NOTHING;
 ---
 apiVersion: v1
 kind: Service
@@ -107,7 +109,7 @@ spec:
             periodSeconds: 10
           resources:
             requests:
-              cpu: 100m
+              cpu: 250m
               memory: 256Mi
             limits:
               cpu: 500m

@@ -9,4 +9,4 @@ data:
   DB_NAME: "shopdb"
   CATALOG_URL: "http://catalog:3000"
   INVENTORY_URL: "http://inventory:8081"
-  SERVER_NAME: "localhost 192.168.49.2 192.168.49.3 192.168.49.4 frontend"
+  SERVER_NAME: "localhost shoplite.test 192.168.49.2 192.168.49.3 192.168.49.4 frontend"

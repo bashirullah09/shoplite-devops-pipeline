@@ -1,0 +1,82 @@
+namespace: shoplite
+
+imagePullSecret:
+  enabled: true
+  name: ecr-pull
+
+registry: 169676386227.dkr.ecr.eu-north-1.amazonaws.com
+
+images:
+  frontend:
+    repository: shop-frontend
+    tag: sha-part2
+  catalog:
+    repository: shop-catalog
+    tag: sha-764d918
+  inventory:
+    repository: shop-inventory
+    tag: sha-764d918
+  orders:
+    repository: shop-orders
+    tag: sha-764d918
+  postgres:
+    repository: postgres
+    tag: 17.4-alpine3.21
+  busybox:
+    repository: busybox
+    tag: "1.37"
+  loadgen:
+    repository: curlimages/curl
+    tag: 8.11.1
+
+config:
+  dbHost: postgres
+  dbPort: "5432"
+  dbName: shopdb
+  serverName: "localhost shoplite.test frontend"
+
+ingress:
+  enabled: true
+  className: traefik
+  host: shoplite.test
+
+hpa:
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 60
+  scaleDownStabilizationWindowSeconds: 60
+
+resources:
+  frontend:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+  catalog:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  inventory:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { cpu: 250m, memory: 64Mi }
+  orders:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { cpu: 1000m, memory: 768Mi }
+  postgres:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  loadgen:
+    requests: { cpu: 200m, memory: 64Mi }
+    limits: { cpu: 1000m, memory: 128Mi }
+  backup:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+
+loadgen:
+  replicas: 0
+  targetUrl: "http://frontend/api/catalog/products"
+  concurrency: "80"
+  duration: "600"
+
+backup:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Karachi"
+  retention: 7
+  storage: 1Gi
