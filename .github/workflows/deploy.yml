@@ -67,7 +67,7 @@ jobs:
           done
 
   deploy:
-    name: Deploy to EC2
+    name: Deploy to EC2 Kubernetes
     needs: lint-build-push
     runs-on: ubuntu-latest
     steps:
@@ -80,16 +80,27 @@ jobs:
           script: |
             set -euo pipefail
             cd ~/shoplite
+            git checkout main
             git pull origin main
 
             ECR_REGISTRY="${{ needs.lint-build-push.outputs.ecr_registry }}"
             IMAGE_TAG="${{ needs.lint-build-push.outputs.image_tag }}"
 
-            aws ecr get-login-password --region eu-north-1 | docker login --username AWS --password-stdin "${ECR_REGISTRY}"
+            # Refresh ECR pull secret in shoplite namespace
+            kubectl delete secret ecr-pull -n shoplite --ignore-not-found
+            kubectl create secret docker-registry ecr-pull -n shoplite \
+              --docker-server="${ECR_REGISTRY}" \
+              --docker-username=AWS \
+              --docker-password="$(aws ecr get-login-password --region eu-north-1)"
 
-            for repo in shop-frontend shop-catalog shop-inventory shop-orders; do
-              docker pull "${ECR_REGISTRY}/${repo}:${IMAGE_TAG}"
-            done
+            # Apply manifests and update deployments to new SHA tag
+            kubectl apply -f k8s/
+            kubectl set image deployment/frontend frontend="${ECR_REGISTRY}/shop-frontend:${IMAGE_TAG}" -n shoplite
+            kubectl set image deployment/catalog catalog="${ECR_REGISTRY}/shop-catalog:${IMAGE_TAG}" -n shoplite
+            kubectl set image deployment/inventory inventory="${ECR_REGISTRY}/shop-inventory:${IMAGE_TAG}" -n shoplite
+            kubectl set image deployment/orders orders="${ECR_REGISTRY}/shop-orders:${IMAGE_TAG}" -n shoplite
 
-            IMAGE_REGISTRY="${ECR_REGISTRY}" IMAGE_TAG="${IMAGE_TAG}" ./scripts/up.sh
-            docker image prune -f
+            kubectl rollout status deployment/frontend -n shoplite --timeout=120s
+            kubectl rollout status deployment/catalog -n shoplite --timeout=120s
+            kubectl rollout status deployment/inventory -n shoplite --timeout=120s
+            kubectl rollout status deployment/orders -n shoplite --timeout=120s
