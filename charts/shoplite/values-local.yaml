@@ -1,0 +1,27 @@
+registry: 169676386227.dkr.ecr.eu-north-1.amazonaws.com
+
+imagePullSecret:
+  enabled: true
+  name: ecr-pull
+
+config:
+  serverName: "localhost shoplite.test 192.168.49.2 192.168.49.3 192.168.49.4 frontend"
+
+ingress:
+  enabled: true
+  className: traefik
+  host: shoplite.test
+
+hpa:
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 60
+  scaleDownStabilizationWindowSeconds: 60
+
+loadgen:
+  targetUrl: "http://frontend/api/catalog/products"
+
+backup:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Karachi"
+  retention: 7
